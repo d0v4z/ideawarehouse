@@ -44,10 +44,10 @@
   var pick = { s: '', c: null };
   function piece() {
     var E = $('#itm'); if (!E) return; var m = item((new URLSearchParams(location.search)).get('id')) || shown()[0]; if (!m) return; document.title = tx(m.name) + ' | IDEA Wearhouse';
-    var S = sizes(m), C = colors(m); if (C.length === 1) pick.c = 0;
+    var S = sizes(m), C = colors(m); if (C.length === 1) pick.c = 0; var Y = me.on ? mine(m) : null; if (Y && Y.ok && !pick.s) pick.s = Y.size;
     E.innerHTML = '<div class="ph"><img src="' + esc(src(m)) + '" alt="' + esc(tx(m.name)) + '" width="900" height="1100"></div><div class="ix"><h1>' + esc(tx(m.name)) + '</h1><p>' + esc(tx(m.desc)) + '</p><p class="pr">' + price(m) + '</p>' +
       (C.length > 1 ? '<div class="op" data-op="c"><b>' + tr('Colour', 'اللون') + '</b><div role="radiogroup">' + C.map(function (c, i) { return '<button type="button" role="radio" data-v="' + i + '" aria-checked="' + (pick.c === i) + '">' + esc(tx(c)) + '</button>'; }).join('') + '</div></div>' : '') +
-      (S.length ? '<div class="op" data-op="s"><b>' + tr('What size do you wear?', 'أي قياس بتلبس؟') + '</b><div role="radiogroup">' + S.concat('?').map(function (s) { return '<button type="button" role="radio" data-v="' + esc(s) + '" aria-checked="' + (pick.s === s) + '">' + (s === '?' ? tr('Not sure', 'مش أكيد') : esc(s)) + '</button>'; }).join('') + '</div></div>' : '') +
+      (S.length ? '<div class="op" data-op="s"><div class="oh"><b>' + tr('What size do you wear?', 'أي قياس بتلبس؟') + '</b><button type="button" class="tl" data-find="' + esc(m.id) + '">' + tr('Find my size', 'لاقي قياسي') + '</button></div><div role="radiogroup">' + S.concat('?').map(function (s) { return '<button type="button" role="radio" data-v="' + esc(s) + '" class="' + (Y && Y.ok && Y.size === s ? 'you' : '') + '" aria-checked="' + (pick.s === s) + '">' + (s === '?' ? tr('Not sure', 'مش أكيد') : esc(s)) + '</button>'; }).join('') + '</div>' + (Y && Y.ok ? '<small class="yn"><i></i>' + tr('Your size', 'قياسك') + '</small>' : '') + '</div>' : '') +
       '<p class="err" role="alert"></p>' + (m.soldout ? '' : '<button type="button" class="btn" id="add"><span>' + tr('Add to bag', 'زيدها عالسلة') + '</span></button>') + '<a class="tl" id="ask" target="_blank" rel="noopener">' + tr('Ask about it on WhatsApp', 'اسأل عنها عالواتساب') + '</a></div>';
     var ask = function () { var x = says({ id: m.id, s: pick.s, c: pick.c }); $('#ask').href = wa(hi() + tr('Do you have this? ', 'عندكن هاي؟ ') + tx(m.name) + (x ? ' (' + x + ')' : '') + (has(m.price) ? '' : tr('. How much is it?', '. قدّيش سعرها؟'))); }; ask();
     E.onclick = function (e) {
@@ -79,11 +79,45 @@
     };
   }
 
-  function fit() {
-    var h = $('#fh'), w = $('#fw'); if (!h) return; $('#oh').textContent = h.value + tr(' cm', ' سم'); $('#ow').textContent = w.value + tr(' kg', ' كغ'); h.setAttribute('aria-valuetext', $('#oh').textContent); w.setAttribute('aria-valuetext', $('#ow').textContent);
-    $('#fgo').href = wa(hi() + tr('I’m ' + h.value + ' cm and ' + w.value + ' kg. What size should I take?', 'طولي ' + h.value + ' سم ووزني ' + w.value + ' كغ. أي قياس باخد؟'));
+  /* size helper: height, weight and how he likes it to sit. One answer for tops, one for jeans, remembered on this phone */
+  var me = Object.assign({ h: 176, w: 76, f: 0, on: 0 }, get('id-size', {}));
+  var TOP = ['S', 'M', 'L', 'XL', 'XXL', '3XL'], WAIST = [28, 30, 32, 34, 36, 38, 40];
+  function best(kind) {
+    var c = kind === 'waist' ? [58, 63, 74, 86, 95, 108] : [62, 72, 83, 95, 112], i = c.findIndex(function (x) { return me.w < x; }); if (i < 0) i = c.length;
+    if (kind !== 'waist') { if (me.h >= 186 && i < 2) i++; if (me.h >= 193 && i < 3) i++; if (me.h <= 165 && i > 0 && me.w < c[i - 1] + 4) i--; }
+    var L = kind === 'waist' ? WAIST : TOP; return String(L[Math.max(0, Math.min(L.length - 1, i + me.f))]);
   }
-  if ($('#fh')) { $('#fh').oninput = $('#fw').oninput = fit; $('#fgo').onclick = function () { track('ask_size'); }; }
+  /* his size for one piece: "ok" is false when the piece isn't made in it */
+  function mine(m) { var S = sizes(m); if (!S.length) return null; var n = S.every(function (x) { return /^\d+$/.test(x); }), b = best(n ? 'waist' : 'top'), hit = S.find(function (x) { return x.toUpperCase() === b; }); return { size: hit || b, ok: !!hit }; }
+  var FIT = [[-1, 'Closer', 'أضيق'], [0, 'Normal', 'عادي'], [1, 'Loose', 'واسع']];
+  function helper(el, m) {
+    var r = function (k, en, a, lo, hi, u) { return '<div class="rg"><label for="' + el.dataset.sz + k + '">' + tr(en, a) + '</label><output data-o="' + k + '"></output><input type="range" id="' + el.dataset.sz + k + '" data-k="' + k + '" min="' + lo + '" max="' + hi + '" value="' + me[k] + '"></div>'; };
+    el.innerHTML = r('h', 'Height', 'الطول', 150, 205) + r('w', 'Weight', 'الوزن', 45, 140) + '<div class="ft"><b>' + tr('How do you like it?', 'كيف بتحبها؟') + '</b><div role="radiogroup">' + FIT.map(function (f) { return '<button type="button" role="radio" data-f="' + f[0] + '">' + tr(f[1], f[2]) + '</button>'; }).join('') + '</div></div><div class="res" aria-live="polite"></div>' +
+      (m ? '<button type="button" class="btn lt" data-use><span></span></button>' : '<a class="btn lt" data-keep href="' + BASE + 'shop.html"><span>' + tr('See the clothes', 'شوف التشكيلة') + '</span></a>') + '<p class="gd">' + tr('A guide: some pieces run bigger or smaller. ', 'هيدا دليل: في قطع بتطلع أكبر أو أصغر. ') + '<a class="tl" data-askz target="_blank" rel="noopener">' + tr('Check with us on WhatsApp', 'تأكّد معنا عالواتساب') + '</a></p>';
+    var last = ''; function show() {
+      $('[data-o=h]', el).textContent = me.h + tr(' cm', ' سم'); $('[data-o=w]', el).textContent = me.w + tr(' kg', ' كغ'); $$('[data-f]', el).forEach(function (b) { b.setAttribute('aria-checked', +b.dataset.f === me.f); });
+      var x = m && mine(m), t = best('top'), w = best('waist'), sig = m ? x.size + x.ok : t + w; 
+      if (sig !== last) { last = sig; $('.res', el).innerHTML = m ? '<div><span>' + tr('Your size in this', 'قياسك بهيدي') + '</span><strong>' + esc(x.size) + '</strong></div>' + (x.ok ? '' : '<p>' + tr('We don’t list this one in ' + esc(x.size) + '. Ask us, we’ll check.', 'هيدي مش موجودة عنا بـ ' + esc(x.size) + '. اسألنا ومنشوف.') + '</p>') : '<div><span>' + tr('Tops and jackets', 'فوق وجاكيتات') + '</span><strong>' + t + '</strong></div><div><span>' + tr('Jeans', 'جينز') + '</span><strong>' + w + '</strong></div>'; }
+      if (m) { $('[data-use] span', el).textContent = x.ok ? tr('Take ' + x.size, 'اختار ' + x.size) : tr('Choose “Not sure”', 'اختار «مش أكيد»'); }
+      $('[data-askz]', el).href = wa(hi() + tr('I’m ' + me.h + ' cm and ' + me.w + ' kg. ', 'طولي ' + me.h + ' سم ووزني ' + me.w + ' كغ. ') + (m ? tr('Is ' + x.size + ' right for me in: ', 'بيلبقلي ' + x.size + ' بـ: ') + tx(m.name) + tr('?', '؟') : tr('Am I ' + t + ' in tops and ' + w + ' in jeans?', 'قياسي ' + t + ' فوق و' + w + ' بالجينز؟')));
+    }
+    var keep = function () { me.on = 1; put('id-size', me); };
+    el.oninput = function (e) { var k = e.target.dataset.k; if (k) { me[k] = +e.target.value; keep(); show(); } };
+    el.onclick = function (e) {
+      var f = e.target.closest('[data-f]'); if (f) { me.f = +f.dataset.f; keep(); show(); }
+      if (e.target.closest('[data-keep]')) { keep(); track('size_found'); } if (e.target.closest('[data-askz]')) track('ask_size');
+      if (e.target.closest('[data-use]')) { keep(); track('size_found'); var x = mine(m); pick.s = x.ok ? x.size : '?'; shut(); piece(); }
+    }; show();
+  }
+  var SH = $('#sh');
+  function shut() { if (!SH.open) return; SH.classList.add('bye'); setTimeout(function () { SH.close(); SH.classList.remove('bye'); document.body.style.overflow = ''; }, RM ? 0 : 240); }
+  function sizer(m) {
+    SH.innerHTML = '<div class="shh"><h2 id="sht">' + tr('Find your size', 'لاقي قياسك') + '</h2><button type="button" class="tl" data-x>' + tr('Close', 'سكّر') + '</button></div><div class="sz" data-sz="pop"></div>'; helper($('.sz', SH), m); SH.showModal(); document.body.style.overflow = 'hidden';
+  }
+  SH.addEventListener('cancel', function (e) { e.preventDefault(); shut(); }); SH.addEventListener('click', function (e) { if (e.target === SH || e.target.closest('[data-x]')) { shut(); mybar(); } });
+  function mybar() { var b = $('#mys'); if (!b) return; b.innerHTML = me.on ? '<span>' + tr('Your size: <b>' + best('top') + '</b> in tops, <b>' + best('waist') + '</b> in jeans', 'قياسك: <b>' + best('top') + '</b> فوق، <b>' + best('waist') + '</b> بالجينز') + '</span><button type="button" class="tl" data-find>' + tr('Change', 'غيّر') + '</button>' : '<span>' + tr('Not sure about your size?', 'مش أكيد من قياسك؟') + '</span><button type="button" class="tl" data-find>' + tr('Find my size', 'لاقي قياسي') + '</button>'; }
+  document.addEventListener('click', function (e) { var f = e.target.closest('[data-find]'); if (f) sizer(f.dataset.find ? item(f.dataset.find) : null); if (e.target.closest('#sh [data-keep]') && $('#list')) { e.preventDefault(); shut(); mybar(); } }, true);
+  function fit() { var h = $('#size .sz'); if (h) helper(h); mybar(); }
 
   function paint() {
     var k = ar() ? 'ar' : 'en', I = D.info; $$('[data-en]').forEach(function (e) { e.textContent = e.dataset[k]; }); $('#lang').textContent = ar() ? 'EN' : 'عربي';
